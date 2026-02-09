@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Event Monitor – Django API</title>
+
+  <style>
+    body {
+      font-family: system-ui, Arial, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      margin: 0;
+      padding: 24px;
+    }
+
+    h1, h2 { margin-top: 0; }
+
+    section {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 24px;
+    }
+
+    label {
+      display: block;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    input, select, textarea, button {
+      width: 100%;
+      margin-top: 4px;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #020617;
+      color: #e5e7eb;
+      box-sizing: border-box;
+    }
+
+    textarea { resize: vertical; }
+
+    button {
+      margin-top: 12px;
+      cursor: pointer;
+      background: #2563eb;
+      border: none;
+      font-weight: 600;
+    }
+
+    button.danger { background: #dc2626; }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      margin-top: 10px;
+    }
+
+    .row > div { flex: 1; }
+
+    /* ==== EVENT LIST ==== */
+    #eventsContainer { margin-top: 12px; }
+
+    .event {
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 12px;
+      background: #020617;
+    }
+
+    .severity-LOW { border-left: 6px solid #22c55e; }
+    .severity-MEDIUM { border-left: 6px solid #eab308; }
+    .severity-HIGH { border-left: 6px solid #f97316; }
+    .severity-CRITICAL { border-left: 6px solid #dc2626; }
+
+    .event-header {
+      display: flex;
+      justify-content: space-between;
+      font-weight: bold;
+    }
+
+    .event-source {
+      font-size: 13px;
+      opacity: 0.75;
+      margin-top: 4px;
+    }
+
+    .event-message { margin-top: 8px; }
+
+    .event-time {
+      font-size: 12px;
+      opacity: 0.6;
+      margin-top: 6px;
+    }
+
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      opacity: 0.85;
+      white-space: pre-wrap;
+      border: 1px dashed #334155;
+      border-radius: 8px;
+      padding: 10px;
+    }
+  </style>
+</head>
+
+<body>
+<h1>📡 Event Monitor</h1>
+
+<!-- ================= LIST EVENTS ================= -->
+<section>
+  <h2>📥 Eventos registrados</h2>
+  <button onclick="getEvents()">Actualizar eventos</button>
+  <div id="eventsContainer"></div>
+  <div id="statusList" class="status" style="display:none;"></div>
+</section>
+
+<!-- ================= CREATE EVENT ================= -->
+<section>
+  <h2>➕ Crear evento</h2>
+
+  <label>Source</label>
+  <input id="source" placeholder="auth-service" />
+
+  <label>Severity</label>
+  <select id="severity">
+    <option>LOW</option>
+    <option>MEDIUM</option>
+    <option>HIGH</option>
+    <option>CRITICAL</option>
+  </select>
+
+  <label>Message</label>
+  <textarea id="message" placeholder="Descripción del evento"></textarea>
+
+  <label>Event Timestamp (ISO)</label>
+  <input id="timestamp" placeholder="2026-02-08T15:10:00" />
+
+  <!-- ✅ Renombrado para evitar choque con document.createEvent -->
+  <button onclick="createApiEvent()">Crear evento</button>
+  <div id="statusCreate" class="status" style="display:none;"></div>
+</section>
+
+<!-- ================= SINGLE EVENT ================= -->
+<section>
+  <h2>🔎 Obtener / Modificar / Eliminar evento</h2>
+
+  <label>Event ID</label>
+  <input id="eventId" type="number" />
+
+  <div class="row">
+    <div><button onclick="getEvent()">GET</button></div>
+    <div><button onclick="updateApiEvent()">PUT</button></div>
+    <div><button class="danger" onclick="deleteApiEvent()">DELETE</button></div>
+  </div>
+
+  <label>Nueva Severity (PUT)</label>
+  <select id="updateSeverity">
+    <option>LOW</option>
+    <option>MEDIUM</option>
+    <option>HIGH</option>
+    <option>CRITICAL</option>
+  </select>
+
+  <label>Nuevo Message (PUT)</label>
+  <textarea id="updateMessage"></textarea>
+
+  <div id="statusSingle" class="status" style="display:none;"></div>
+</section>
+
+<script>
+  const BASE_URL = "http://127.0.0.1:8000/api/events";
+
+  function showStatus(elId, text, show = true) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.textContent = text;
+    el.style.display = show ? "block" : "none";
+  }
+
+  async function safeJsonOrText(res) {
+    const contentType = res.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) return await res.json();
+    return await res.text();
+  }
+
+  function fmtTs(ts) {
+    try {
+      return new Date(ts).toLocaleString();
+    } catch {
+      return ts;
+    }
+  }
+
+  async function getEvents() {
+    showStatus("statusList", "Cargando...", true);
+
+    try {
+      const res = await fetch(`${BASE_URL}/`);
+      const data = await safeJsonOrText(res);
+
+      if (!res.ok) {
+        showStatus("statusList", `Error ${res.status}:\n${typeof data === "string" ? data : JSON.stringify(data, null, 2)}`, true);
+        return;
+      }
+
+      const events = Array.isArray(data) ? data : [];
+      const container = document.getElementById("eventsContainer");
+      container.innerHTML = "";
+
+      if (!events.length) {
+        container.innerHTML = "<p>No hay eventos registrados.</p>";
+        showStatus("statusList", "", false);
+        return;
+      }
+
+      events.forEach(evt => {
+        const div = document.createElement("div");
+        div.className = `event severity-${evt.severity}`;
+
+        div.innerHTML = `
+          <div class="event-header">
+            <span>${evt.severity}</span>
+            <span>#${evt.id}</span>
+          </div>
+          <div class="event-source">${evt.source}</div>
+          <div class="event-message">${evt.message}</div>
+          <div class="event-time">${fmtTs(evt.event_timestamp)}</div>
+        `;
+
+        container.appendChild(div);
+      });
+
+      showStatus("statusList", `Eventos cargados: ${events.length}`, true);
+    } catch (err) {
+      showStatus("statusList", `Error de red / CORS:\n${err}`, true);
+    }
+  }
+
+  // ✅ Renombrado: createApiEvent (evita choque con document.createEvent)
+  async function createApiEvent() {
+    showStatus("statusCreate", "Enviando...", true);
+
+    const payload = {
+      source: document.getElementById("source").value,
+      severity: document.getElementById("severity").value,
+      message: document.getElementById("message").value,
+      event_timestamp: document.getElementById("timestamp").value
+    };
+
+    try {
+      const res = await fetch(`${BASE_URL}/create/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await safeJsonOrText(res);
+
+      if (!res.ok) {
+        showStatus("statusCreate", `Error ${res.status}:\n${typeof data === "string" ? data : JSON.stringify(data, null, 2)}`, true);
+        return;
+      }
+
+      showStatus("statusCreate", `Evento creado OK:\n${JSON.stringify(data, null, 2)}`, true);
+      await getEvents();
+    } catch (err) {
+      showStatus("statusCreate", `Error de red / CORS:\n${err}`, true);
+    }
+  }
+
+  async function getEvent() {
+    const id = document.getElementById("eventId").value;
+    if (!id) {
+      showStatus("statusSingle", "Debes ingresar un Event ID.", true);
+      return;
+    }
+
+    showStatus("statusSingle", "Consultando...", true);
+
+    try {
+      const res = await fetch(`${BASE_URL}/${id}/`);
+      const data = await safeJsonOrText(res);
+
+      if (!res.ok) {
+        showStatus("statusSingle", `Error ${res.status}:\n${typeof data === "string" ? data : JSON.stringify(data, null, 2)}`, true);
+        return;
+      }
+
+      showStatus("statusSingle", `GET OK:\n${JSON.stringify(data, null, 2)}`, true);
+    } catch (err) {
+      showStatus("statusSingle", `Error de red / CORS:\n${err}`, true);
+    }
+  }
+
+  // ✅ Renombrado: updateApiEvent
+  async function updateApiEvent() {
+    const id = document.getElementById("eventId").value;
+    if (!id) {
+      showStatus("statusSingle", "Debes ingresar un Event ID.", true);
+      return;
+    }
+
+    showStatus("statusSingle", "Actualizando...", true);
+
+    const payload = {
+      severity: document.getElementById("updateSeverity").value,
+      message: document.getElementById("updateMessage").value
+    };
+
+    try {
+      const res = await fetch(`${BASE_URL}/${id}/update/`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await safeJsonOrText(res);
+
+      if (!res.ok) {
+        showStatus("statusSingle", `Error ${res.status}:\n${typeof data === "string" ? data : JSON.stringify(data, null, 2)}`, true);
+        return;
+      }
+
+      showStatus("statusSingle", `PUT OK:\n${JSON.stringify(data, null, 2)}`, true);
+      await getEvents();
+    } catch (err) {
+      showStatus("statusSingle", `Error de red / CORS:\n${err}`, true);
+    }
+  }
+
+  // ✅ Renombrado: deleteApiEvent
+  async function deleteApiEvent() {
+    const id = document.getElementById("eventId").value;
+    if (!id) {
+      showStatus("statusSingle", "Debes ingresar un Event ID.", true);
+      return;
+    }
+
+    showStatus("statusSingle", "Eliminando...", true);
+
+    try {
+      const res = await fetch(`${BASE_URL}/${id}/delete/`, { method: "DELETE" });
+
+      if (!res.ok) {
+        const data = await safeJsonOrText(res);
+        showStatus("statusSingle", `Error ${res.status}:\n${typeof data === "string" ? data : JSON.stringify(data, null, 2)}`, true);
+        return;
+      }
+
+      showStatus("statusSingle", `DELETE OK (status ${res.status}).`, true);
+      await getEvents();
+    } catch (err) {
+      showStatus("statusSingle", `Error de red / CORS:\n${err}`, true);
+    }
+  }
+
+  // opcional: cargar al abrir
+  getEvents();
+</script>
+
+</body>
+</html>
