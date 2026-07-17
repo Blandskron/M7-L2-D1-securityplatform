@@ -14,16 +14,16 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='DailySecurityCounter',
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('pk', models.CompositePrimaryKey('system_name', 'event_date', blank=True, editable=False, primary_key=True, serialize=False)),
                 ('system_name', models.CharField(help_text='Nombre del sistema que genera eventos', max_length=100)),
                 ('event_date', models.DateField(help_text='Fecha del conteo de eventos')),
-                ('total_events', models.PositiveIntegerField(default=0, help_text='Cantidad total de eventos registrados ese día')),
+                ('total_events', models.PositiveIntegerField(default=0, help_text='Cantidad de eventos del día')),
             ],
             options={
                 'verbose_name': 'Daily Security Counter',
                 'verbose_name_plural': 'Daily Security Counters',
                 'db_table': 'daily_security_counter',
-                'unique_together': {('system_name', 'event_date')},
+                'ordering': ['-event_date', 'system_name'],
             },
         ),
         migrations.CreateModel(

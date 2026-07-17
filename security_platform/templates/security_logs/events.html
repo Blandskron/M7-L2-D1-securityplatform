@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bitácora de seguridad</title>
+  <style>
+    body{font:16px system-ui;max-width:980px;margin:auto;padding:2rem;background:#f1f5f9;color:#172033}h1{margin-bottom:.3rem}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}section{background:white;padding:1.2rem;border-radius:12px;box-shadow:0 2px 8px #0001}
+    label{display:block;margin-top:.7rem;font-weight:600}input,select,textarea,button{box-sizing:border-box;width:100%;padding:.65rem;margin-top:.25rem;border:1px solid #cbd5e1;border-radius:7px}
+    button{background:#1d4ed8;color:white;border:0;font-weight:700;cursor:pointer}.danger{background:#b91c1c}.card{border-left:5px solid #64748b;padding:.7rem;margin:.7rem 0;background:#f8fafc}.CRITICAL{border-color:#dc2626}.HIGH{border-color:#f97316}.MEDIUM{border-color:#eab308}.LOW{border-color:#22c55e}pre{white-space:pre-wrap;color:#334155}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <h1>Plataforma de eventos de seguridad</h1><p>Demostración del ORM, CRUD y entidades sin relaciones. <a href="/admin/">Administración</a></p>
+  <div class="grid">
+    <section><h2>Crear evento</h2><form id="createForm">
+      <label>Origen<input name="source" required placeholder="auth-service"></label>
+      <label>Severidad<select name="severity"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></label>
+      <label>Mensaje<textarea name="message" required></textarea></label>
+      <label>Fecha y hora<input name="event_timestamp" type="datetime-local" required></label><button>Crear</button>
+    </form><pre id="result"></pre></section>
+    <section><h2>Contadores (PK compuesta)</h2><div id="counters"></div></section>
+  </div>
+  <section><h2>Eventos</h2><button onclick="load()">Actualizar</button><div id="events"></div></section>
+<script>
+const api='/api';
+async function request(url, options){const response=await fetch(url,options), data=await response.json();if(!response.ok)throw Error(data.error||`HTTP ${response.status}`);return data}
+async function load(){
+  const [events,counters]=await Promise.all([request(`${api}/events/`),request(`${api}/counters/`)]);
+  document.querySelector('#events').innerHTML=events.map(e=>`<div class="card ${e.severity}"><b>#${e.id} ${e.severity}</b> · ${e.source}<p>${e.message}</p><small>${new Date(e.event_timestamp).toLocaleString()}</small><br><button class="danger" onclick="removeEvent(${e.id})">Eliminar</button></div>`).join('')||'<p>No hay eventos.</p>';
+  document.querySelector('#counters').innerHTML=counters.map(c=>`<p><b>${c.system_name}</b> · ${c.event_date}: ${c.total_events}</p>`).join('')||'<p>Sin datos.</p>';
+}
+document.querySelector('#createForm').addEventListener('submit',async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.target));try{const result=await request(`${api}/events/create/`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});document.querySelector('#result').textContent=JSON.stringify(result,null,2);event.target.reset();load()}catch(error){document.querySelector('#result').textContent=error.message}});
+async function removeEvent(id){if(confirm('¿Eliminar este evento?')){await request(`${api}/events/${id}/delete/`,{method:'DELETE'});load()}}load();
+</script></body></html>

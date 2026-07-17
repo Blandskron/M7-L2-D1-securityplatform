@@ -67,3 +67,21 @@ class SecurityEvent(models.Model):
 
     def __str__(self):
         return f"[{self.severity}] {self.source} - {self.event_timestamp}"
+
+
+class DailySecurityCounter(models.Model):
+    """Entidad independiente identificada por una llave primaria compuesta."""
+
+    pk = models.CompositePrimaryKey("system_name", "event_date")
+    system_name = models.CharField(max_length=100, help_text="Nombre del sistema que genera eventos")
+    event_date = models.DateField(help_text="Fecha del conteo de eventos")
+    total_events = models.PositiveIntegerField(default=0, help_text="Cantidad de eventos del día")
+
+    class Meta:
+        db_table = "daily_security_counter"
+        verbose_name = "Daily Security Counter"
+        verbose_name_plural = "Daily Security Counters"
+        ordering = ["-event_date", "system_name"]
+
+    def __str__(self):
+        return f"{self.system_name} - {self.event_date}: {self.total_events}"

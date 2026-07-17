@@ -1,5 +1,20 @@
 # Plataforma de Gestión de Bitácora de Eventos de Seguridad (Django + PostgreSQL)
 
+> **Versión actual (Django 6):** `DailySecurityCounter` usa
+> `CompositePrimaryKey("system_name", "event_date")`, una llave primaria
+> compuesta real. Django Admin aún no admite este tipo de llave; el contador
+> se demuestra en la pantalla principal y en `GET /api/counters/`.
+
+## Ejecución con Docker
+
+```bash
+docker compose up --build
+```
+
+Abra `http://localhost:8000/`. El panel está en `/admin/` con usuario `admin`
+y contraseña `admin1234`. PostgreSQL, las migraciones, los datos iniciales y el
+superusuario se preparan automáticamente; no hace falta instalar nada más.
+
 Este proyecto está diseñado como material docente para enseñar **el ORM de Django** con una temática realista: **registro y gestión de eventos de seguridad**.  
 El enfoque es deliberadamente simple en términos de relaciones: trabajamos con **entidades NO relacionadas** (sin ForeignKeys), pero con lógica de negocio que construye una segunda entidad “agregada” (resumen diario) a partir de la primera.
 

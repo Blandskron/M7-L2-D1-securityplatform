@@ -1,6 +1,5 @@
 from django.contrib import admin
 from .models import SecurityEvent
-from .models_composite import DailySecurityCounter
 
 
 @admin.register(SecurityEvent)
@@ -16,6 +15,5 @@ class SecurityEventAdmin(admin.ModelAdmin):
     search_fields = ("message",)
 
 
-@admin.register(DailySecurityCounter)
-class DailySecurityCounterAdmin(admin.ModelAdmin):
-    list_display = ("system_name", "event_date", "total_events")
+# Django Admin no admite todavía CompositePrimaryKey. Los contadores se
+# inspeccionan en /api/counters/ y en la pantalla principal.

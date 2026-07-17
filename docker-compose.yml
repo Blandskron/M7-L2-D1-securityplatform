@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: security_log_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin1234
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d security_log_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+  web:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: security_log_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin1234
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
+      DJANGO_SUPERUSER_USERNAME: admin
+      DJANGO_SUPERUSER_EMAIL: admin@example.com
+      DJANGO_SUPERUSER_PASSWORD: admin1234
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  postgres_data:
